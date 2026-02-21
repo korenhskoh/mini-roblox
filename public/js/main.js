@@ -196,6 +196,13 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+// ── Push Event Handler ──────────────────────────────────────────────────────
+window.addEventListener('playerPushed', (e) => {
+  const { x, y, z } = e.detail;
+  player.setPushedPosition(x, y, z);
+  Audio.playPush();
+});
+
 // ── Render Loop ─────────────────────────────────────────────────────────────
 function animate() {
   requestAnimationFrame(animate);
@@ -214,7 +221,7 @@ function animate() {
   // Send local player position to server, throttled to ~15 times/sec
   lastSendTime += delta * 1000;
   if (lastSendTime >= SEND_INTERVAL) {
-    sendPosition(pos.x, pos.y, pos.z, player.getRotationY());
+    sendPosition(pos.x, pos.y, pos.z, player.getRotationY(), player.isSprinting);
     lastSendTime = 0;
   }
 

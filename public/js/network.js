@@ -217,6 +217,21 @@ socket.on('playerNameSet', ({ id, name }) => {
   }
 });
 
+// A player was pushed by a sprinting player
+socket.on('playerPushed', ({ id, x, y, z }) => {
+  if (id === socket.id) {
+    // Local player was pushed — dispatch event for main.js to handle
+    window.dispatchEvent(new CustomEvent('playerPushed', { detail: { x, y, z } }));
+  } else {
+    // Remote player was pushed — snap their position immediately
+    const remote = remotePlayers.get(id);
+    if (remote) {
+      remote.targetPos.set(x, y, z);
+      remote.group.position.set(x, y, z); // snap immediately, don't lerp
+    }
+  }
+});
+
 // ── Exported Functions ──────────────────────────────────────────────────────
 
 /**
@@ -229,14 +244,15 @@ function init(scene) {
 }
 
 /**
- * Send the local player's position and Y-rotation to the server.
+ * Send the local player's position, Y-rotation, and sprint state to the server.
  * @param {number} x
  * @param {number} y
  * @param {number} z
  * @param {number} ry - Y-axis rotation in radians
+ * @param {boolean} sprinting - Whether the player is sprinting
  */
-function sendPosition(x, y, z, ry) {
-  socket.emit('playerMove', { x, y, z, ry });
+function sendPosition(x, y, z, ry, sprinting = false) {
+  socket.emit('playerMove', { x, y, z, ry, sprinting });
 }
 
 /**

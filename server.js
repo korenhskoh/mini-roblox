@@ -110,7 +110,7 @@ io.on('connection', (socket) => {
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
 
   // Add new player with default position
-  players[socket.id] = { x: 0, y: 0, z: 0, ry: 0, color, name: '' };
+  players[socket.id] = { x: 0, y: 0, z: 0, ry: 0, color, name: '', sprinting: false, lastPushTime: 0 };
 
   // Send all current players to the newly connected client
   socket.emit('currentPlayers', players);
@@ -125,12 +125,13 @@ io.on('connection', (socket) => {
   });
 
   // Handle player movement updates
-  socket.on('playerMove', ({ x, y, z, ry }) => {
+  socket.on('playerMove', ({ x, y, z, ry, sprinting }) => {
     if (players[socket.id]) {
       players[socket.id].x = x;
       players[socket.id].y = y;
       players[socket.id].z = z;
       players[socket.id].ry = ry;
+      players[socket.id].sprinting = sprinting;
       socket.broadcast.emit('playerMoved', { id: socket.id, x, y, z, ry });
     }
   });
@@ -181,6 +182,39 @@ io.on('connection', (socket) => {
     socket.broadcast.emit('playerLeft', { id: socket.id });
   });
 });
+
+// ── Global Push Checking (runs always, not tied to game state) ─────────────
+setInterval(() => {
+  const now = Date.now();
+  const allPlayerIds = Object.keys(players);
+  for (const id of allPlayerIds) {
+    const p = players[id];
+    if (!p || !p.sprinting) continue;
+    if (now - p.lastPushTime < 2000) continue; // 2s cooldown
+
+    for (const otherId of allPlayerIds) {
+      if (otherId === id) continue;
+      const other = players[otherId];
+      if (!other) continue;
+
+      const dx = other.x - p.x;
+      const dz = other.z - p.z;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+
+      if (dist < 1.2 && dist > 0) {
+        // Push the other player 3 units away
+        const pushDirX = dx / dist;
+        const pushDirZ = dz / dist;
+        other.x = Math.max(-24, Math.min(24, other.x + pushDirX * 3));
+        other.z = Math.max(-24, Math.min(24, other.z + pushDirZ * 3));
+        p.lastPushTime = now;
+
+        io.emit('playerPushed', { id: otherId, x: other.x, y: other.y, z: other.z, pusherId: id });
+        break; // Only push one player per check
+      }
+    }
+  }
+}, 100);
 
 const PORT = 3000;
 server.listen(PORT, () => {
