@@ -7,3 +7,34 @@ canvas { display: block; }
   z-index: 10;
 }
 #hud div { margin-bottom: 5px; background: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 4px; }
+
+/* Game-status when a game is active */
+#game-status.active {
+  font-size: 20px;
+  font-weight: bold;
+  color: #ffdd44;
+  background: rgba(0, 0, 0, 0.75);
+  padding: 8px 16px;
+}
+
+/* Temporary overlay message — centered, large, fades out */
+.game-message {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: Arial, sans-serif;
+  font-size: 64px;
+  font-weight: bold;
+  color: #fff;
+  text-shadow: 0 0 20px rgba(0, 0, 0, 0.8), 0 0 40px rgba(0, 0, 0, 0.5);
+  z-index: 100;
+  pointer-events: none;
+  animation: fadeOut 2s ease-out forwards;
+}
+
+@keyframes fadeOut {
+  0%   { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  70%  { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1); }
+}

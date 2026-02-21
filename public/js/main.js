@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import Player from './player.js';
 import { init as networkInit, sendPosition, updateRemotePlayers } from './network.js';
+import { initGame, requestStart } from './game.js';
 
 // ── Renderer ────────────────────────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -75,8 +76,16 @@ const player = new Player(scene, 0x00aaff); // blue local player
 
 // ── Networking ───────────────────────────────────────────────────────────────
 networkInit(scene);
+initGame();
 let lastSendTime = 0;
 const SEND_INTERVAL = 1000 / 15; // ~66ms, throttle to ~15 sends per second
+
+// ── Tag Game Start (press T) ────────────────────────────────────────────────
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'T' || e.key === 't') {
+    requestStart();
+  }
+});
 
 // ── Render Loop ─────────────────────────────────────────────────────────────
 function animate() {

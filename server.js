@@ -12,6 +12,76 @@ app.use(express.static('public'));
 const players = {};
 const COLORS = [0xff4444, 0x44ff44, 0x4444ff, 0xffaa00, 0xff44ff, 0x44ffff, 0xffff44, 0xaa44ff];
 
+// Tag mini-game state
+const gameState = { active: false, itPlayerId: null, timer: 60, tagged: new Set() };
+let timerInterval = null;
+let collisionInterval = null;
+
+function endGame(winner) {
+  gameState.active = false;
+  clearInterval(timerInterval);
+  clearInterval(collisionInterval);
+  timerInterval = null;
+  collisionInterval = null;
+  io.emit('gameEnded', { winner });
+  console.log(`Game ended. Winner: ${winner}`);
+}
+
+function startCollisionChecking() {
+  collisionInterval = setInterval(() => {
+    if (!gameState.active) return;
+    const itPlayer = players[gameState.itPlayerId];
+    if (!itPlayer) return;
+
+    const playerIds = Object.keys(players).filter(
+      (id) => id !== gameState.itPlayerId && !gameState.tagged.has(id)
+    );
+
+    for (const id of playerIds) {
+      const other = players[id];
+      if (!other) continue;
+      const dx = itPlayer.x - other.x;
+      const dz = itPlayer.z - other.z;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+      if (dist < 1.5) {
+        gameState.tagged.add(id);
+        io.emit('playerTagged', { id });
+        console.log(`Player ${id} was tagged!`);
+
+        // Check if all non-it players are tagged
+        const allOthers = Object.keys(players).filter((pid) => pid !== gameState.itPlayerId);
+        if (allOthers.length > 0 && allOthers.every((pid) => gameState.tagged.has(pid))) {
+          endGame(gameState.itPlayerId);
+        }
+      }
+    }
+  }, 100);
+}
+
+function startTimer() {
+  timerInterval = setInterval(() => {
+    if (!gameState.active) return;
+    gameState.timer--;
+    io.emit('timerUpdate', { timer: gameState.timer });
+
+    if (gameState.timer <= 0) {
+      // Determine winner
+      const untagged = Object.keys(players).filter(
+        (id) => id !== gameState.itPlayerId && !gameState.tagged.has(id)
+      );
+      let winner;
+      if (untagged.length === 0) {
+        winner = gameState.itPlayerId;
+      } else if (untagged.length === 1) {
+        winner = untagged[0];
+      } else {
+        winner = 'survivors';
+      }
+      endGame(winner);
+    }
+  }, 1000);
+}
+
 io.on('connection', (socket) => {
   // Assign a random color from the preset list
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -38,9 +108,40 @@ io.on('connection', (socket) => {
     }
   });
 
+  // Handle tag game start request
+  socket.on('requestStart', () => {
+    const playerIds = Object.keys(players);
+    if (gameState.active || playerIds.length < 2) return;
+
+    // Pick a random player as "it"
+    const itPlayerId = playerIds[Math.floor(Math.random() * playerIds.length)];
+    gameState.active = true;
+    gameState.itPlayerId = itPlayerId;
+    gameState.timer = 60;
+    gameState.tagged.clear();
+
+    io.emit('gameStarted', { itPlayerId, timer: gameState.timer });
+    console.log(`Tag game started! Player ${itPlayerId} is IT.`);
+
+    startCollisionChecking();
+    startTimer();
+  });
+
   // Handle player disconnect
   socket.on('disconnect', () => {
     console.log(`Player disconnected: ${socket.id}`);
+
+    // Handle disconnect during active game
+    if (gameState.active) {
+      if (socket.id === gameState.itPlayerId) {
+        // "It" player disconnected — end the game
+        endGame('survivors');
+      } else {
+        // Regular player disconnected — remove from tagged if present
+        gameState.tagged.delete(socket.id);
+      }
+    }
+
     delete players[socket.id];
     socket.broadcast.emit('playerLeft', { id: socket.id });
   });
