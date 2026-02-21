@@ -36,33 +36,129 @@ scene.add(directionalLight);
 
 // ── Ground Plane ────────────────────────────────────────────────────────────
 const groundGeometry = new THREE.PlaneGeometry(50, 50);
-const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x4caf50 });
+const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x3d8b37 });
 const ground = new THREE.Mesh(groundGeometry, groundMaterial);
 ground.rotation.x = -Math.PI / 2; // rotate -90 degrees on X
 ground.receiveShadow = true;
 scene.add(ground);
 
-// ── Scenery Boxes (deterministic) ───────────────────────────────────────────
-// Fixed positions, sizes, and colors so every player sees the same world.
-const sceneryData = [
-  { pos: [-12, 1.0, -8],  size: [2, 2, 2],     color: 0xff4444 }, // red
-  { pos: [7, 0.75, -14],  size: [1.5, 1.5, 1.5], color: 0x44aaff }, // blue
-  { pos: [-5, 1.25, 10],  size: [2.5, 2.5, 2.5], color: 0xffaa00 }, // orange
-  { pos: [15, 0.5, 3],    size: [1, 1, 1],       color: 0xaa44ff }, // purple
-  { pos: [-18, 1.5, -16], size: [3, 3, 3],       color: 0xff44aa }, // pink
-  { pos: [10, 1.0, 12],   size: [2, 2, 2],       color: 0x44ffaa }, // teal
-  { pos: [-3, 0.75, -18], size: [1.5, 1.5, 1.5], color: 0xffff44 }, // yellow
-  { pos: [17, 1.25, -10], size: [2.5, 2.5, 2.5], color: 0x44ff44 }, // green
-];
+// ── Grid Lines on Ground ────────────────────────────────────────────────────
+// Subtle grid every 5 units across the 50×50 ground
+const gridColor = 0x2d7a2d;
+for (let i = -25; i <= 25; i += 5) {
+  // X-axis lines (run along X, spaced on Z)
+  const gx = new THREE.Mesh(
+    new THREE.BoxGeometry(50, 0.01, 0.05),
+    new THREE.MeshLambertMaterial({ color: gridColor })
+  );
+  gx.position.set(0, 0.005, i);
+  gx.castShadow = true;
+  gx.receiveShadow = true;
+  scene.add(gx);
 
-for (const block of sceneryData) {
-  const geometry = new THREE.BoxGeometry(...block.size);
-  const material = new THREE.MeshLambertMaterial({ color: block.color });
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(block.pos[0], block.pos[1], block.pos[2]);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
+  // Z-axis lines (run along Z, spaced on X)
+  const gz = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.01, 50),
+    new THREE.MeshLambertMaterial({ color: gridColor })
+  );
+  gz.position.set(i, 0.005, 0);
+  gz.castShadow = true;
+  gz.receiveShadow = true;
+  scene.add(gz);
+}
+
+// ── Central Arena (King of the Hill) ────────────────────────────────────────
+// Raised circular platform
+const arenaPlatform = new THREE.Mesh(
+  new THREE.CylinderGeometry(6, 6, 0.3, 32),
+  new THREE.MeshLambertMaterial({ color: 0xd4a574 })
+);
+arenaPlatform.position.set(0, 0.15, 0);
+arenaPlatform.castShadow = true;
+arenaPlatform.receiveShadow = true;
+scene.add(arenaPlatform);
+
+// 4 low walls at cardinal edges of the arena
+const wallColor = 0x888888;
+const wallPositions = [
+  { pos: [6, 0.5, 0], size: [0.3, 1.0, 4] },   // +X
+  { pos: [-6, 0.5, 0], size: [0.3, 1.0, 4] },   // -X
+  { pos: [0, 0.5, 6], size: [4, 1.0, 0.3] },    // +Z
+  { pos: [0, 0.5, -6], size: [4, 1.0, 0.3] },   // -Z
+];
+for (const w of wallPositions) {
+  const wall = new THREE.Mesh(
+    new THREE.BoxGeometry(...w.size),
+    new THREE.MeshLambertMaterial({ color: wallColor })
+  );
+  wall.position.set(...w.pos);
+  wall.castShadow = true;
+  wall.receiveShadow = true;
+  scene.add(wall);
+}
+
+// ── Outer Obstacles (Tag cover) ─────────────────────────────────────────────
+// 4 tall pillars at map corners
+const pillarColor = 0x667788;
+const pillarPositions = [[15, 1.5, 15], [-15, 1.5, 15], [15, 1.5, -15], [-15, 1.5, -15]];
+for (const p of pillarPositions) {
+  const pillar = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 3, 1),
+    new THREE.MeshLambertMaterial({ color: pillarColor })
+  );
+  pillar.position.set(...p);
+  pillar.castShadow = true;
+  pillar.receiveShadow = true;
+  scene.add(pillar);
+}
+
+// 4 L-shaped walls — each made of 2 perpendicular boxes
+const lWallColor = 0x448888;
+const lWallSets = [
+  { center: [10, 0.75, 0] },
+  { center: [-10, 0.75, 0] },
+  { center: [0, 0.75, 10] },
+  { center: [0, 0.75, -10] },
+];
+for (const lw of lWallSets) {
+  const [cx, cy, cz] = lw.center;
+  // Horizontal part of L
+  const h = new THREE.Mesh(
+    new THREE.BoxGeometry(3, 1.5, 0.3),
+    new THREE.MeshLambertMaterial({ color: lWallColor })
+  );
+  h.position.set(cx, cy, cz);
+  h.castShadow = true;
+  h.receiveShadow = true;
+  scene.add(h);
+
+  // Vertical part of L (perpendicular)
+  const v = new THREE.Mesh(
+    new THREE.BoxGeometry(0.3, 1.5, 3),
+    new THREE.MeshLambertMaterial({ color: lWallColor })
+  );
+  v.position.set(cx, cy, cz);
+  v.castShadow = true;
+  v.receiveShadow = true;
+  scene.add(v);
+}
+
+// 2 ramps near center
+const rampColor = 0x8B6914;
+const rampData = [
+  { pos: [4, 0.3, -5], rotX: 0.15 },
+  { pos: [-4, 0.3, 5], rotX: -0.15 },
+];
+for (const r of rampData) {
+  const ramp = new THREE.Mesh(
+    new THREE.BoxGeometry(3, 0.3, 6),
+    new THREE.MeshLambertMaterial({ color: rampColor })
+  );
+  ramp.position.set(...r.pos);
+  ramp.rotation.x = r.rotX;
+  ramp.castShadow = true;
+  ramp.receiveShadow = true;
+  scene.add(ramp);
 }
 
 // ── Window Resize Handler ───────────────────────────────────────────────────
