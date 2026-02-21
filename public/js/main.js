@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import Player from './player.js';
 
 // ── Renderer ────────────────────────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -67,12 +68,17 @@ window.addEventListener('resize', () => {
   renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
+// ── Player ───────────────────────────────────────────────────────────────────
+const clock = new THREE.Clock();
+const player = new Player(scene, 0x00aaff); // blue local player
+
 // ── Render Loop ─────────────────────────────────────────────────────────────
 function animate() {
   requestAnimationFrame(animate);
+  player.update(clock.getDelta());
   renderer.render(scene, camera);
 }
 animate();
 
 // ── Exports ─────────────────────────────────────────────────────────────────
-export { scene, camera, renderer };
+export { scene, camera, renderer, player };
