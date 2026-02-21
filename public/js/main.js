@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import Player from './player.js';
-import { init as networkInit, sendPosition, updateRemotePlayers } from './network.js';
+import { init as networkInit, sendPosition, updateRemotePlayers, socket } from './network.js';
 import { initGame, requestStart } from './game.js';
+import Audio from './audio.js';
+import { showJoinScreen, showModeSelector } from './ui.js';
 
 // ── Renderer ────────────────────────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -73,6 +75,7 @@ window.addEventListener('resize', () => {
 // ── Player ───────────────────────────────────────────────────────────────────
 const clock = new THREE.Clock();
 const player = new Player(scene, 0x00aaff); // blue local player
+player.controlsEnabled = false; // disabled until joined
 
 // ── Networking ───────────────────────────────────────────────────────────────
 networkInit(scene);
@@ -80,10 +83,20 @@ initGame();
 let lastSendTime = 0;
 const SEND_INTERVAL = 1000 / 15; // ~66ms, throttle to ~15 sends per second
 
-// ── Tag Game Start (press T) ────────────────────────────────────────────────
+// ── Join Flow ────────────────────────────────────────────────────────────────
+showJoinScreen((name) => {
+  Audio.init();
+  socket.emit('setName', { name });
+  player.controlsEnabled = true;
+  document.querySelector('canvas').requestPointerLock();
+});
+
+// ── Mode Selector (press T) ─────────────────────────────────────────────────
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'T' || e.key === 't') {
-    requestStart();
+  if ((e.key === 'T' || e.key === 't') && player.controlsEnabled) {
+    showModeSelector((mode) => {
+      requestStart(mode);
+    });
   }
 });
 

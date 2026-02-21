@@ -126,10 +126,11 @@ function initGame() {
 
 // ── Request Start ───────────────────────────────────────────────────────────
 /**
- * Ask the server to start a tag game.
+ * Ask the server to start a game with the given mode.
+ * @param {string} mode - 'tag' or 'koth'
  */
-function requestStart() {
-  socket.emit('requestStart');
+function requestStart(mode) {
+  socket.emit('requestStart', { mode: mode || 'tag' });
 }
 
 export { initGame, requestStart };

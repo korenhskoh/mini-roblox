@@ -10,10 +10,11 @@ app.use(express.static('public'));
 
 // Multiplayer state
 const players = {};
+const scores = {};
 const COLORS = [0xff4444, 0x44ff44, 0x4444ff, 0xffaa00, 0xff44ff, 0x44ffff, 0xffff44, 0xaa44ff];
 
 // Tag mini-game state
-const gameState = { active: false, itPlayerId: null, timer: 60, tagged: new Set() };
+const gameState = { active: false, itPlayerId: null, timer: 60, tagged: new Set(), mode: null };
 let timerInterval = null;
 let collisionInterval = null;
 
@@ -23,7 +24,15 @@ function endGame(winner) {
   clearInterval(collisionInterval);
   timerInterval = null;
   collisionInterval = null;
+
+  // Track winner score
+  if (winner && scores[winner]) {
+    scores[winner].wins++;
+  }
+
   io.emit('gameEnded', { winner });
+  io.emit('scoresUpdate', scores);
+  gameState.mode = null;
   console.log(`Game ended. Winner: ${winner}`);
 }
 
@@ -92,10 +101,14 @@ io.on('connection', (socket) => {
   // Send all current players to the newly connected client
   socket.emit('currentPlayers', players);
 
-  // Notify all other clients about the new player
-  socket.broadcast.emit('playerJoined', { id: socket.id, ...players[socket.id] });
-
   console.log(`Player connected: ${socket.id} (color: 0x${color.toString(16)})`);
+
+  // Player sets their display name after joining
+  socket.on('setName', ({ name }) => {
+    players[socket.id].name = name;
+    scores[socket.id] = { name, wins: 0 };
+    socket.broadcast.emit('playerJoined', { id: socket.id, ...players[socket.id] });
+  });
 
   // Handle player movement updates
   socket.on('playerMove', ({ x, y, z, ry }) => {
@@ -108,23 +121,32 @@ io.on('connection', (socket) => {
     }
   });
 
-  // Handle tag game start request
-  socket.on('requestStart', () => {
+  // Handle game start request (mode-aware)
+  socket.on('requestStart', ({ mode }) => {
     const playerIds = Object.keys(players);
     if (gameState.active || playerIds.length < 2) return;
 
-    // Pick a random player as "it"
-    const itPlayerId = playerIds[Math.floor(Math.random() * playerIds.length)];
-    gameState.active = true;
-    gameState.itPlayerId = itPlayerId;
-    gameState.timer = 60;
-    gameState.tagged.clear();
+    gameState.mode = mode || 'tag';
 
-    io.emit('gameStarted', { itPlayerId, timer: gameState.timer });
-    console.log(`Tag game started! Player ${itPlayerId} is IT.`);
+    if (gameState.mode === 'tag') {
+      // Pick a random player as "it"
+      const itPlayerId = playerIds[Math.floor(Math.random() * playerIds.length)];
+      gameState.active = true;
+      gameState.itPlayerId = itPlayerId;
+      gameState.timer = 60;
+      gameState.tagged.clear();
 
-    startCollisionChecking();
-    startTimer();
+      io.emit('gameStarted', { itPlayerId, timer: gameState.timer, mode: gameState.mode, scores });
+      console.log(`Tag game started! Player ${itPlayerId} is IT.`);
+
+      startCollisionChecking();
+      startTimer();
+    } else if (gameState.mode === 'koth') {
+      // KOTH stub — full logic comes in Task 9
+      gameState.active = true;
+      io.emit('gameStarted', { mode: gameState.mode, scores });
+      console.log('KOTH game started (stub).');
+    }
   });
 
   // Handle player disconnect
@@ -143,6 +165,7 @@ io.on('connection', (socket) => {
     }
 
     delete players[socket.id];
+    delete scores[socket.id];
     socket.broadcast.emit('playerLeft', { id: socket.id });
   });
 });

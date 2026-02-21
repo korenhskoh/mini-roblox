@@ -10,6 +10,52 @@ const remotePlayers = new Map();
 // Scene reference (set via init)
 let sceneRef = null;
 
+// ── Nametag Helper ────────────────────────────────────────────────────────
+/**
+ * Create a canvas-based sprite nametag that floats above a player.
+ * @param {string} name - Display name (falls back to '???')
+ * @returns {THREE.Sprite}
+ */
+function createNametag(name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 32px Arial';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name || '???', 128, 32);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+  const sprite = new THREE.Sprite(material);
+  sprite.position.y = 2.0;
+  sprite.scale.set(2, 0.5, 1);
+  return sprite;
+}
+
+/**
+ * Update an existing nametag sprite with a new name.
+ * @param {THREE.Sprite} sprite
+ * @param {string} name
+ */
+function updateNametag(sprite, name) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.font = 'bold 32px Arial';
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name || '???', 128, 32);
+
+  sprite.material.map.dispose();
+  sprite.material.map = new THREE.CanvasTexture(canvas);
+  sprite.material.map.needsUpdate = true;
+}
+
 // ── Create Remote Player Mesh ───────────────────────────────────────────────
 /**
  * Build the same upgraded blocky model as the local player:
@@ -99,6 +145,10 @@ socket.on('currentPlayers', (players) => {
     group.position.set(data.x, data.y, data.z);
     group.rotation.y = data.ry;
 
+    // Add nametag sprite above the player
+    const nametag = createNametag(data.name);
+    group.add(nametag);
+
     sceneRef.add(group);
     remotePlayers.set(id, {
       group,
@@ -109,16 +159,21 @@ socket.on('currentPlayers', (players) => {
       leftLeg,
       rightLeg,
       lastPos: new THREE.Vector3(data.x, data.y, data.z),
+      nametag,
     });
   }
   updatePlayerCount();
 });
 
 // A new player joined after us
-socket.on('playerJoined', ({ id, color, x, y, z, ry }) => {
+socket.on('playerJoined', ({ id, color, x, y, z, ry, name }) => {
   const { group, leftArm, rightArm, leftLeg, rightLeg } = createRemotePlayer(color);
   group.position.set(x, y, z);
   group.rotation.y = ry;
+
+  // Add nametag sprite above the player
+  const nametag = createNametag(name);
+  group.add(nametag);
 
   sceneRef.add(group);
   remotePlayers.set(id, {
@@ -130,6 +185,7 @@ socket.on('playerJoined', ({ id, color, x, y, z, ry }) => {
     leftLeg,
     rightLeg,
     lastPos: new THREE.Vector3(x, y, z),
+    nametag,
   });
   updatePlayerCount();
 });
@@ -151,6 +207,14 @@ socket.on('playerLeft', ({ id }) => {
     remotePlayers.delete(id);
   }
   updatePlayerCount();
+});
+
+// A player updated their name
+socket.on('playerNameSet', ({ id, name }) => {
+  const remote = remotePlayers.get(id);
+  if (remote && remote.nametag) {
+    updateNametag(remote.nametag, name);
+  }
 });
 
 // ── Exported Functions ──────────────────────────────────────────────────────
