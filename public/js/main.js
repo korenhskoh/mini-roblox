@@ -7,6 +7,7 @@ import { initGame, requestStart } from './game.js';
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setClearColor(0x87CEEB);
 document.body.appendChild(renderer.domElement);
 
 // ── Camera ──────────────────────────────────────────────────────────────────
@@ -16,12 +17,11 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   1000
 );
-camera.position.set(0, 10, 15);
-camera.lookAt(0, 0, 0);
 
 // ── Scene ───────────────────────────────────────────────────────────────────
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87ceeb); // light sky blue
+scene.fog = new THREE.Fog(0x87CEEB, 20, 50);
 
 // ── Lights ──────────────────────────────────────────────────────────────────
 const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
@@ -94,10 +94,17 @@ function animate() {
 
   player.update(delta);
 
+  // Camera follow: third-person behind the player
+  const pos = player.getPosition();
+  const ry = player.getRotationY();
+  camera.position.x = pos.x - Math.sin(ry) * 8;
+  camera.position.y = pos.y + 5;
+  camera.position.z = pos.z - Math.cos(ry) * 8;
+  camera.lookAt(pos.x, pos.y + 1, pos.z);
+
   // Send local player position to server, throttled to ~15 times/sec
   lastSendTime += delta * 1000;
   if (lastSendTime >= SEND_INTERVAL) {
-    const pos = player.getPosition();
     sendPosition(pos.x, pos.y, pos.z, player.getRotationY());
     lastSendTime = 0;
   }

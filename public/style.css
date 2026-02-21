@@ -8,6 +8,18 @@ canvas { display: block; }
 }
 #hud div { margin-bottom: 5px; background: rgba(0,0,0,0.5); padding: 5px 10px; border-radius: 4px; }
 
+#controls {
+  position: fixed;
+  bottom: 10px;
+  left: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
 /* Game-status when a game is active */
 #game-status.active {
   font-size: 20px;
