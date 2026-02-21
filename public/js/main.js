@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import Player from './player.js';
 import { init as networkInit, sendPosition, updateRemotePlayers, socket } from './network.js';
-import { initGame, requestStart } from './game.js';
+import { initGame, requestStart, updateGameEffects } from './game.js';
 import Audio from './audio.js';
 import { showJoinScreen, showModeSelector } from './ui.js';
 import { initKoth, updateKoth } from './koth.js';
@@ -234,6 +234,7 @@ function animate() {
 
   updateParticles(delta);
   updateKoth(delta);
+  updateGameEffects(delta);
 
   renderer.render(scene, camera);
 }
