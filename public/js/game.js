@@ -1,4 +1,5 @@
 import { socket, remotePlayers } from './network.js';
+import Audio from './audio.js';
 
 // ── Overlay Message Helper ──────────────────────────────────────────────────
 /**
@@ -73,6 +74,16 @@ function setStatus(text, active = false) {
  * Call once after network init.
  */
 function initGame() {
+  socket.on('countdown', ({ count, mode }) => {
+    if (count > 0) {
+      showOverlayMessage(String(count));
+      Audio.playCountdownBeep();
+    } else {
+      showOverlayMessage('GO!');
+      Audio.playCountdownGo();
+    }
+  });
+
   socket.on('gameStarted', ({ itPlayerId, timer }) => {
     // Save original colors for all current remote players
     for (const [id] of remotePlayers) {
@@ -91,6 +102,7 @@ function initGame() {
   });
 
   socket.on('playerTagged', ({ id }) => {
+    Audio.playTagHit();
     if (id === socket.id) {
       showOverlayMessage('You were tagged!');
     } else {
@@ -105,6 +117,12 @@ function initGame() {
   });
 
   socket.on('gameEnded', ({ winner }) => {
+    if (winner === socket.id) {
+      Audio.playWin();
+    } else {
+      Audio.playLose();
+    }
+
     let msg;
     if (winner === 'survivors') {
       msg = 'Survivors win!';

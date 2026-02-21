@@ -91,6 +91,20 @@ function startTimer() {
   }, 1000);
 }
 
+function startTagGame() {
+  const playerIds = Object.keys(players);
+  const itPlayerId = playerIds[Math.floor(Math.random() * playerIds.length)];
+  gameState.itPlayerId = itPlayerId;
+  gameState.timer = 60;
+  gameState.tagged.clear();
+
+  io.emit('gameStarted', { itPlayerId, timer: gameState.timer, mode: gameState.mode, scores });
+  console.log(`Tag game started! Player ${itPlayerId} is IT.`);
+
+  startCollisionChecking();
+  startTimer();
+}
+
 io.on('connection', (socket) => {
   // Assign a random color from the preset list
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -126,27 +140,25 @@ io.on('connection', (socket) => {
     const playerIds = Object.keys(players);
     if (gameState.active || playerIds.length < 2) return;
 
+    // Lock the game immediately to prevent duplicate starts
+    gameState.active = true;
     gameState.mode = mode || 'tag';
 
-    if (gameState.mode === 'tag') {
-      // Pick a random player as "it"
-      const itPlayerId = playerIds[Math.floor(Math.random() * playerIds.length)];
-      gameState.active = true;
-      gameState.itPlayerId = itPlayerId;
-      gameState.timer = 60;
-      gameState.tagged.clear();
+    // 3-2-1 countdown before the game actually begins
+    io.emit('countdown', { count: 3, mode: gameState.mode });
+    setTimeout(() => io.emit('countdown', { count: 2, mode: gameState.mode }), 1000);
+    setTimeout(() => io.emit('countdown', { count: 1, mode: gameState.mode }), 2000);
+    setTimeout(() => io.emit('countdown', { count: 0, mode: gameState.mode }), 3000);
 
-      io.emit('gameStarted', { itPlayerId, timer: gameState.timer, mode: gameState.mode, scores });
-      console.log(`Tag game started! Player ${itPlayerId} is IT.`);
-
-      startCollisionChecking();
-      startTimer();
-    } else if (gameState.mode === 'koth') {
-      // KOTH stub — full logic comes in Task 9
-      gameState.active = true;
-      io.emit('gameStarted', { mode: gameState.mode, scores });
-      console.log('KOTH game started (stub).');
-    }
+    setTimeout(() => {
+      if (gameState.mode === 'tag') {
+        startTagGame();
+      } else if (gameState.mode === 'koth') {
+        // KOTH stub — full logic comes in Task 9
+        io.emit('gameStarted', { mode: gameState.mode, scores });
+        console.log('KOTH game started (stub).');
+      }
+    }, 3000);
   });
 
   // Handle player disconnect
