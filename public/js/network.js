@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const socket = io();
 
 // ── Remote Players Map ──────────────────────────────────────────────────────
-// Map<id, { group: THREE.Group, targetPos: THREE.Vector3, targetRy: number }>
+// Map<id, { group, targetPos, targetRy, leftArm, rightArm, leftLeg, rightLeg, lastPos }>
 const remotePlayers = new Map();
 
 // Scene reference (set via init)
@@ -12,31 +12,70 @@ let sceneRef = null;
 
 // ── Create Remote Player Mesh ───────────────────────────────────────────────
 /**
- * Build the same blocky model as the local player:
- *   body 0.6 x 1.0 x 0.4, head 0.5 x 0.5 x 0.5
+ * Build the same upgraded blocky model as the local player:
+ *   torso 0.6 x 0.7 x 0.4, head 0.5 x 0.5 x 0.5, eyes, 2 arms, 2 legs
+ * Group children order: [0] torso, [1] head, [2] leftEye, [3] rightEye,
+ *   [4] leftArm, [5] rightArm, [6] leftLeg, [7] rightLeg
  * @param {number} color - Hex color for the player
- * @returns {THREE.Group}
+ * @returns {{ group: THREE.Group, leftArm: THREE.Mesh, rightArm: THREE.Mesh, leftLeg: THREE.Mesh, rightLeg: THREE.Mesh }}
  */
 function createRemotePlayer(color) {
   const group = new THREE.Group();
+  const limbMaterial = new THREE.MeshLambertMaterial({ color });
 
-  // Body: 0.6 wide, 1.0 tall, 0.4 deep
-  const bodyGeometry = new THREE.BoxGeometry(0.6, 1.0, 0.4);
-  const bodyMaterial = new THREE.MeshLambertMaterial({ color });
-  const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
-  body.castShadow = true;
-  body.position.y = 0.5; // body center at 0.5 so bottom sits at y=0
-  group.add(body);
+  // Torso: 0.6 wide, 0.7 tall, 0.4 deep  — children[0]
+  const torsoGeometry = new THREE.BoxGeometry(0.6, 0.7, 0.4);
+  const torso = new THREE.Mesh(torsoGeometry, new THREE.MeshLambertMaterial({ color }));
+  torso.castShadow = true;
+  torso.position.y = 0.55;
+  group.add(torso);
 
-  // Head: 0.5 x 0.5 x 0.5, sits on top of body
+  // Head: 0.5 x 0.5 x 0.5  — children[1]
   const headGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
-  const headMaterial = new THREE.MeshLambertMaterial({ color });
-  const head = new THREE.Mesh(headGeometry, headMaterial);
+  const head = new THREE.Mesh(headGeometry, new THREE.MeshLambertMaterial({ color }));
   head.castShadow = true;
-  head.position.y = 1.25; // body top at 1.0, head center at 1.25
+  head.position.y = 1.25;
   group.add(head);
 
-  return group;
+  // Left Eye: small dark box on front face of head
+  const eyeGeometry = new THREE.BoxGeometry(0.08, 0.08, 0.05);
+  const eyeMaterial = new THREE.MeshLambertMaterial({ color: 0x222222 });
+  const leftEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+  leftEye.position.set(-0.12, 1.3, 0.26);
+  group.add(leftEye);
+
+  // Right Eye
+  const rightEye = new THREE.Mesh(eyeGeometry, eyeMaterial);
+  rightEye.position.set(0.12, 1.3, 0.26);
+  group.add(rightEye);
+
+  // Left Arm: 0.2 x 0.6 x 0.2
+  const armGeometry = new THREE.BoxGeometry(0.2, 0.6, 0.2);
+  const leftArm = new THREE.Mesh(armGeometry, limbMaterial.clone());
+  leftArm.castShadow = true;
+  leftArm.position.set(-0.4, 0.55, 0);
+  group.add(leftArm);
+
+  // Right Arm
+  const rightArm = new THREE.Mesh(armGeometry, limbMaterial.clone());
+  rightArm.castShadow = true;
+  rightArm.position.set(0.4, 0.55, 0);
+  group.add(rightArm);
+
+  // Left Leg: 0.2 x 0.5 x 0.2
+  const legGeometry = new THREE.BoxGeometry(0.2, 0.5, 0.2);
+  const leftLeg = new THREE.Mesh(legGeometry, limbMaterial.clone());
+  leftLeg.castShadow = true;
+  leftLeg.position.set(-0.15, 0.25, 0);
+  group.add(leftLeg);
+
+  // Right Leg
+  const rightLeg = new THREE.Mesh(legGeometry, limbMaterial.clone());
+  rightLeg.castShadow = true;
+  rightLeg.position.set(0.15, 0.25, 0);
+  group.add(rightLeg);
+
+  return { group, leftArm, rightArm, leftLeg, rightLeg };
 }
 
 // ── Update HUD Player Count ─────────────────────────────────────────────────
@@ -56,7 +95,7 @@ socket.on('currentPlayers', (players) => {
     // Skip self
     if (id === socket.id) continue;
 
-    const group = createRemotePlayer(data.color);
+    const { group, leftArm, rightArm, leftLeg, rightLeg } = createRemotePlayer(data.color);
     group.position.set(data.x, data.y, data.z);
     group.rotation.y = data.ry;
 
@@ -65,6 +104,11 @@ socket.on('currentPlayers', (players) => {
       group,
       targetPos: new THREE.Vector3(data.x, data.y, data.z),
       targetRy: data.ry,
+      leftArm,
+      rightArm,
+      leftLeg,
+      rightLeg,
+      lastPos: new THREE.Vector3(data.x, data.y, data.z),
     });
   }
   updatePlayerCount();
@@ -72,7 +116,7 @@ socket.on('currentPlayers', (players) => {
 
 // A new player joined after us
 socket.on('playerJoined', ({ id, color, x, y, z, ry }) => {
-  const group = createRemotePlayer(color);
+  const { group, leftArm, rightArm, leftLeg, rightLeg } = createRemotePlayer(color);
   group.position.set(x, y, z);
   group.rotation.y = ry;
 
@@ -81,6 +125,11 @@ socket.on('playerJoined', ({ id, color, x, y, z, ry }) => {
     group,
     targetPos: new THREE.Vector3(x, y, z),
     targetRy: ry,
+    leftArm,
+    rightArm,
+    leftLeg,
+    rightLeg,
+    lastPos: new THREE.Vector3(x, y, z),
   });
   updatePlayerCount();
 });
@@ -128,8 +177,9 @@ function sendPosition(x, y, z, ry) {
 
 /**
  * Lerp each remote player's group toward their target position and rotation.
+ * Animate limbs with walk animation when the player is moving.
  * Call every frame for smooth interpolation.
- * @param {number} delta - Time elapsed since last frame (seconds), unused but kept for API consistency
+ * @param {number} delta - Time elapsed since last frame (seconds)
  */
 function updateRemotePlayers(delta) {
   const lerpFactor = 0.15;
@@ -148,6 +198,25 @@ function updateRemotePlayers(delta) {
     while (diff < -Math.PI) diff += Math.PI * 2;
 
     remote.group.rotation.y = currentRy + diff * lerpFactor;
+
+    // ── Walk animation for remote players ────────────────────────────────
+    const dist = remote.group.position.distanceTo(remote.lastPos);
+    const isMoving = dist > 0.01;
+
+    if (isMoving) {
+      const swing = Math.sin(Date.now() * 0.008) * 0.5;
+      remote.leftArm.rotation.x = swing;
+      remote.rightArm.rotation.x = -swing;
+      remote.leftLeg.rotation.x = -swing;
+      remote.rightLeg.rotation.x = swing;
+    } else {
+      remote.leftArm.rotation.x *= 0.85;
+      remote.rightArm.rotation.x *= 0.85;
+      remote.leftLeg.rotation.x *= 0.85;
+      remote.rightLeg.rotation.x *= 0.85;
+    }
+
+    remote.lastPos.copy(remote.group.position);
   }
 }
 
