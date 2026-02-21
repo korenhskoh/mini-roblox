@@ -1,5 +1,12 @@
+import * as THREE from 'three';
 import { socket, remotePlayers } from './network.js';
 import Audio from './audio.js';
+import { spawnBurst } from './particles.js';
+import { showScoreboard } from './ui.js';
+
+// ── IT Glow State ────────────────────────────────────────────────────────────
+let itLight = null;
+let itPlayerId = null;
 
 // ── Overlay Message Helper ──────────────────────────────────────────────────
 /**
@@ -68,6 +75,18 @@ function setStatus(text, active = false) {
   }
 }
 
+// ── Game Effects Update ─────────────────────────────────────────────────────
+/**
+ * Update per-frame game effects (e.g. pulsing IT glow light).
+ * Call once per frame from the render loop.
+ * @param {number} delta - time step in seconds
+ */
+export function updateGameEffects(delta) {
+  if (itLight) {
+    itLight.intensity = 1.5 + Math.sin(Date.now() * 0.005) * 1.0;
+  }
+}
+
 // ── Init ────────────────────────────────────────────────────────────────────
 /**
  * Set up all game-related socket listeners.
@@ -84,25 +103,45 @@ function initGame() {
     }
   });
 
-  socket.on('gameStarted', ({ itPlayerId, timer }) => {
+  socket.on('gameStarted', ({ itPlayerId: itId, timer, mode }) => {
+    if (mode && mode !== 'tag') return; // Only handle tag mode
+
+    itPlayerId = itId;
+
     // Save original colors for all current remote players
     for (const [id] of remotePlayers) {
       saveOriginalColor(id);
     }
 
-    if (socket.id === itPlayerId) {
+    if (socket.id === itId) {
       showOverlayMessage("YOU'RE IT!");
     } else {
       showOverlayMessage('RUN!');
       // Highlight the "it" player in red if they are remote
-      setRemotePlayerColor(itPlayerId, 0xff0000);
+      setRemotePlayerColor(itId, 0xff0000);
+
+      // Add glow light to IT player
+      const remote = remotePlayers.get(itId);
+      if (remote) {
+        itLight = new THREE.PointLight(0xff0000, 2, 5);
+        itLight.position.y = 1.0;
+        remote.group.add(itLight);
+      }
     }
 
     setStatus(`Tag! Time: ${timer}s`, true);
   });
 
   socket.on('playerTagged', ({ id }) => {
+    // Particle burst at tagged player position
+    const remote = remotePlayers.get(id);
+    if (remote) {
+      const pos = remote.group.position;
+      spawnBurst({ x: pos.x, y: 1, z: pos.z }, 0xff4444, 15);
+    }
+
     Audio.playTagHit();
+
     if (id === socket.id) {
       showOverlayMessage('You were tagged!');
     } else {
@@ -117,6 +156,16 @@ function initGame() {
   });
 
   socket.on('gameEnded', ({ winner }) => {
+    // Clean up IT glow
+    if (itLight) {
+      const remote = remotePlayers.get(itPlayerId);
+      if (remote) {
+        remote.group.remove(itLight);
+      }
+      itLight = null;
+      itPlayerId = null;
+    }
+
     if (winner === socket.id) {
       Audio.playWin();
     } else {
@@ -139,6 +188,11 @@ function initGame() {
       restoreAllColors();
       setStatus('Lobby');
     }, 5000);
+  });
+
+  // Scoreboard
+  socket.on('scoresUpdate', (scoresData) => {
+    showScoreboard(scoresData);
   });
 }
 
