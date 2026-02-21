@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import Player from './player.js';
+import { init as networkInit, sendPosition, updateRemotePlayers } from './network.js';
 
 // ── Renderer ────────────────────────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -72,10 +73,29 @@ window.addEventListener('resize', () => {
 const clock = new THREE.Clock();
 const player = new Player(scene, 0x00aaff); // blue local player
 
+// ── Networking ───────────────────────────────────────────────────────────────
+networkInit(scene);
+let lastSendTime = 0;
+const SEND_INTERVAL = 1000 / 15; // ~66ms, throttle to ~15 sends per second
+
 // ── Render Loop ─────────────────────────────────────────────────────────────
 function animate() {
   requestAnimationFrame(animate);
-  player.update(clock.getDelta());
+  const delta = clock.getDelta();
+
+  player.update(delta);
+
+  // Send local player position to server, throttled to ~15 times/sec
+  lastSendTime += delta * 1000;
+  if (lastSendTime >= SEND_INTERVAL) {
+    const pos = player.getPosition();
+    sendPosition(pos.x, pos.y, pos.z, player.getRotationY());
+    lastSendTime = 0;
+  }
+
+  // Smoothly interpolate remote players every frame
+  updateRemotePlayers(delta);
+
   renderer.render(scene, camera);
 }
 animate();
