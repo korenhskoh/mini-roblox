@@ -18,6 +18,24 @@ const gameState = { active: false, itPlayerId: null, timer: 60, tagged: new Set(
 let timerInterval = null;
 let collisionInterval = null;
 
+// King of the Hill state
+const kothState = {
+  active: false,
+  zonePos: { x: 0, z: 0 },
+  zoneRadius: 4,
+  scores: {},        // { socketId: points }
+  zoneTimer: 30,     // seconds until zone moves
+  winScore: 60
+};
+
+const ZONE_POSITIONS = [
+  { x: 0, z: 0 }, { x: 12, z: 8 }, { x: -12, z: 8 },
+  { x: 12, z: -8 }, { x: -12, z: -8 }, { x: 0, z: -14 }
+];
+
+let kothScoringInterval = null;
+let kothZoneInterval = null;
+
 function endGame(winner) {
   gameState.active = false;
   clearInterval(timerInterval);
@@ -105,6 +123,105 @@ function startTagGame() {
   startTimer();
 }
 
+function startKothGame() {
+  kothState.active = true;
+
+  // Pick random zone position
+  kothState.zonePos = ZONE_POSITIONS[Math.floor(Math.random() * ZONE_POSITIONS.length)];
+  kothState.zoneTimer = 30;
+
+  // Init scores for all connected players
+  kothState.scores = {};
+  for (const id of Object.keys(players)) {
+    kothState.scores[id] = 0;
+  }
+
+  // Broadcast game started
+  io.emit('kothStarted', {
+    zonePos: kothState.zonePos,
+    zoneRadius: kothState.zoneRadius,
+    scores: kothState.scores
+  });
+
+  // Scoring interval - every 1 second
+  kothScoringInterval = setInterval(() => {
+    if (!kothState.active) return;
+
+    // Count players in zone
+    const playersInZone = [];
+    for (const [id, p] of Object.entries(players)) {
+      const dx = p.x - kothState.zonePos.x;
+      const dz = p.z - kothState.zonePos.z;
+      const dist = Math.sqrt(dx * dx + dz * dz);
+      if (dist < kothState.zoneRadius) {
+        playersInZone.push(id);
+      }
+    }
+
+    const contested = playersInZone.length > 1;
+
+    // If exactly 1 player in zone, they score
+    if (playersInZone.length === 1) {
+      const scorerId = playersInZone[0];
+      kothState.scores[scorerId] = (kothState.scores[scorerId] || 0) + 1;
+
+      // Check win condition
+      if (kothState.scores[scorerId] >= kothState.winScore) {
+        endKothGame(scorerId);
+        return;
+      }
+    }
+
+    io.emit('kothScoreUpdate', { scores: kothState.scores, contested });
+  }, 1000);
+
+  // Zone rotation interval - every 1 second, decrement timer
+  kothZoneInterval = setInterval(() => {
+    if (!kothState.active) return;
+
+    kothState.zoneTimer--;
+
+    if (kothState.zoneTimer === 3) {
+      io.emit('zoneMoving');
+    }
+
+    if (kothState.zoneTimer <= 0) {
+      // Pick new position (different from current)
+      let newPos;
+      do {
+        newPos = ZONE_POSITIONS[Math.floor(Math.random() * ZONE_POSITIONS.length)];
+      } while (newPos.x === kothState.zonePos.x && newPos.z === kothState.zonePos.z);
+
+      kothState.zonePos = newPos;
+      kothState.zoneTimer = 30;
+      io.emit('zoneChanged', { zonePos: kothState.zonePos });
+    }
+  }, 1000);
+
+  console.log('KOTH game started!');
+}
+
+function endKothGame(winner) {
+  kothState.active = false;
+  clearInterval(kothScoringInterval);
+  clearInterval(kothZoneInterval);
+  kothScoringInterval = null;
+  kothZoneInterval = null;
+
+  // Use the shared gameState to mark game as over
+  gameState.active = false;
+  gameState.mode = null;
+
+  // Update win scores
+  if (winner && scores[winner]) {
+    scores[winner].wins++;
+  }
+
+  io.emit('kothEnded', { winner });
+  io.emit('scoresUpdate', scores);
+  console.log(`KOTH ended. Winner: ${winner}`);
+}
+
 io.on('connection', (socket) => {
   // Assign a random color from the preset list
   const color = COLORS[Math.floor(Math.random() * COLORS.length)];
@@ -155,9 +272,7 @@ io.on('connection', (socket) => {
       if (gameState.mode === 'tag') {
         startTagGame();
       } else if (gameState.mode === 'koth') {
-        // KOTH stub — full logic comes in Task 9
-        io.emit('gameStarted', { mode: gameState.mode, scores });
-        console.log('KOTH game started (stub).');
+        startKothGame();
       }
     }, 3000);
   });
@@ -166,14 +281,24 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     console.log(`Player disconnected: ${socket.id}`);
 
-    // Handle disconnect during active game
-    if (gameState.active) {
+    // Handle disconnect during active Tag game
+    if (gameState.active && gameState.mode === 'tag') {
       if (socket.id === gameState.itPlayerId) {
         // "It" player disconnected — end the game
         endGame('survivors');
       } else {
         // Regular player disconnected — remove from tagged if present
         gameState.tagged.delete(socket.id);
+      }
+    }
+
+    // Handle disconnect during active KOTH game
+    if (kothState.active) {
+      delete kothState.scores[socket.id];
+      // If only 1 player left, they win
+      const remaining = Object.keys(kothState.scores);
+      if (remaining.length <= 1) {
+        endKothGame(remaining[0] || null);
       }
     }
 
