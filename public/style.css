@@ -169,3 +169,66 @@ canvas { display: block; }
 .score-row:last-child { border-bottom: none; }
 .score-name { color: #ddd; }
 .score-wins { color: #ffdd44; font-weight: bold; }
+
+/* KOTH Score Display */
+#koth-scores {
+  position: fixed;
+  top: 60px;
+  right: 10px;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid #0f3460;
+  border-radius: 8px;
+  padding: 10px 15px;
+  z-index: 10;
+  min-width: 200px;
+  font-family: Arial, sans-serif;
+  color: white;
+}
+.koth-header {
+  font-size: 14px;
+  font-weight: bold;
+  color: #44ff44;
+  margin-bottom: 8px;
+  text-align: center;
+}
+.koth-contested {
+  font-size: 12px;
+  font-weight: bold;
+  color: #ffaa00;
+  text-align: center;
+  margin-bottom: 5px;
+  animation: pulse 0.5s infinite alternate;
+}
+@keyframes pulse { from { opacity: 0.5; } to { opacity: 1; } }
+.koth-row {
+  display: flex;
+  align-items: center;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.koth-local { color: #ffdd44; }
+.koth-name {
+  width: 50px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.koth-bar-bg {
+  flex: 1;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  margin: 0 8px;
+  overflow: hidden;
+}
+.koth-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #44ff44, #88ff88);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+.koth-points {
+  width: 25px;
+  text-align: right;
+  font-weight: bold;
+}

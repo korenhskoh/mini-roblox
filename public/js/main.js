@@ -4,6 +4,8 @@ import { init as networkInit, sendPosition, updateRemotePlayers, socket } from '
 import { initGame, requestStart } from './game.js';
 import Audio from './audio.js';
 import { showJoinScreen, showModeSelector } from './ui.js';
+import { initKoth, updateKoth } from './koth.js';
+import { initParticles, updateParticles } from './particles.js';
 
 // ── Renderer ────────────────────────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -176,6 +178,8 @@ player.controlsEnabled = false; // disabled until joined
 // ── Networking ───────────────────────────────────────────────────────────────
 networkInit(scene);
 initGame();
+initParticles(scene);
+initKoth(scene);
 let lastSendTime = 0;
 const SEND_INTERVAL = 1000 / 15; // ~66ms, throttle to ~15 sends per second
 
@@ -227,6 +231,9 @@ function animate() {
 
   // Smoothly interpolate remote players every frame
   updateRemotePlayers(delta);
+
+  updateParticles(delta);
+  updateKoth(delta);
 
   renderer.render(scene, camera);
 }
