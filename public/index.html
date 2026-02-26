@@ -7,9 +7,40 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="hud">
-    <div id="player-count">Players: 0</div>
+  <div id="join-screen">
+    <div class="join-card">
+      <h1>Mini Roblox</h1>
+      <p class="join-subtitle">A 3D Multiplayer Game</p>
+      <input type="text" id="name-input" placeholder="Enter your name" maxlength="16" autofocus>
+      <button id="join-btn">Enter World</button>
+    </div>
+  </div>
+  <div id="mode-selector" style="display:none">
+    <div class="mode-card">
+      <h2>Choose Game Mode</h2>
+      <button class="mode-btn" data-mode="tag">🏃 Tag</button>
+      <button class="mode-btn" data-mode="koth">⚔️ King of the Hill</button>
+      <button class="mode-btn mode-cancel">✕ Cancel</button>
+    </div>
+  </div>
+  <!-- Top-center game status -->
+  <div id="game-status-bar">
     <div id="game-status">Lobby</div>
+  </div>
+
+  <!-- Top-left player count -->
+  <div id="hud-left">
+    <div id="player-count">Players: 0</div>
+  </div>
+
+  <!-- Bottom-left controls -->
+  <div id="controls">
+    <strong>Controls</strong><br>
+    WASD - Move<br>
+    Shift - Sprint<br>
+    Mouse - Look<br>
+    Click - Lock cursor<br>
+    T - Game Modes
   </div>
   <script type="importmap">
   {
